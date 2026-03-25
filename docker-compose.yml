@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # Base PostgreSQL avec persistance sur volume local.
+  postgres:
+    image: postgres:15-alpine
+    container_name: taskflow_db
+    environment:
+      POSTGRES_DB: taskflow
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d taskflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # API Node/Express connectee a PostgreSQL.
+  backend:
+    build: ./backend
+    container_name: taskflow_api
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgres://admin:password123@postgres:5432/taskflow
+      JWT_SECRET: taskflow_super_secret_jwt_key_2024
+      PORT: 3001
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+
+  # Application React (Vite) exposee sur le port 5173.
+  frontend:
+    build: ./frontend
+    container_name: taskflow_frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:3001
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
